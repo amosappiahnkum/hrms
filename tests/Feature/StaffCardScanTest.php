@@ -7,6 +7,7 @@ use App\Models\Config\Department;
 use App\Models\SelfService\Employee;
 use App\Models\SelfService\Rank;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -97,7 +98,26 @@ class StaffCardScanTest extends TestCase
         });
         $this->assertDatabaseHas('activity_log', ['description' => 'Downloaded the staff ID card list', 'causer_id' => $officer->id]);
 
+        // Someone added without a card code (outside the model) gets one, so the link can be built.
+        DB::table('employees')->where('id', $employee->id)->update(['card_token' => null]);
         Sanctum::actingAs($this->userWithRole('super-admin'));
         $this->get('/api/v1/employees/id-cards')->assertOk();
+        $this->assertTrue(Str::isUuid($employee->fresh()->card_token));
+    }
+
+    public function test_every_staff_member_without_a_card_code_gets_one_past_the_first_thousand(): void
+    {
+        $department = Department::create(['name' => 'ICT'])->id;
+        $now = now();
+        DB::table('employees')->insert(collect(range(1, 1054))->map(fn (int $i) => [
+            'uuid' => (string) Str::uuid(), 'staff_id' => "S{$i}", 'first_name' => 'Staff', 'last_name' => "No {$i}",
+            'department_id' => $department, 'created_at' => $now, 'updated_at' => $now,
+        ])->all());
+        $kept = Employee::first()->card_token ?? null;
+
+        (require database_path('migrations/2026_12_02_100200_fill_missing_employee_card_tokens.php'))->up();
+
+        $this->assertSame(0, DB::table('employees')->whereNull('card_token')->count());
+        $this->assertSame(DB::table('employees')->count(), DB::table('employees')->distinct()->count('card_token'));
     }
 }

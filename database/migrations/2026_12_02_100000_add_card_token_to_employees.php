@@ -19,7 +19,8 @@ return new class extends Migration
             $table->uuid('card_token')->nullable()->unique()->after('uuid');
         });
 
-        DB::table('employees')->whereNull('card_token')->orderBy('id')->select('id')
+        // Walked by id (not offset pages): filling card_token must not move later rows out of reach (fixed 2026-12-02).
+        DB::table('employees')->whereNull('card_token')->select('id')->lazyById()
             ->each(fn (object $row) => DB::table('employees')->where('id', $row->id)->update(['card_token' => (string) Str::uuid()]));
     }
 

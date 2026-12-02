@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\ArrayExport;
 use App\Models\SelfService\Employee;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -29,6 +30,9 @@ class StaffIdCardExportController extends Controller
             ->with(['rank', 'department', 'jobDetail.position'])
             ->orderBy('last_name')->orderBy('first_name')
             ->get();
+
+        // Anyone without a card code yet (added outside the model, e.g. an import) gets one now, so every row has a link.
+        $employees->whereNull('card_token')->each(fn (Employee $employee) => $employee->forceFill(['card_token' => (string) Str::uuid()])->saveQuietly());
 
         activity()->causedBy($request->user())
             ->withProperties(['count' => $employees->count(), 'filters' => $request->except('page', 'per_page')])
