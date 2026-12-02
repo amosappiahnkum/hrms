@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\StaffCardScanController;
 use App\Http\Controllers\Recruitment\CandidatePortalController;
 use App\Http\Controllers\Recruitment\PublicJobController;
 use App\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('throttle:20,1')->get('scan/{token}', [AuthController::class, 'qrCodeScan']);
+// The page a staff ID card's QR code opens (by the card code, not the record's uuid).
+Route::middleware('throttle:20,1')->get('scan/{token}', StaffCardScanController::class)->name('staff-card.scan');
 
 Route::prefix('v1')->group(function () {
     Route::post('login', [AuthController::class, 'login']);

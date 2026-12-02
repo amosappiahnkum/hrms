@@ -16,6 +16,7 @@ use App\Scopes\EmployeeScope;
 use App\Traits\HasApprovalUpdates;
 use App\Traits\HasDynamicFields;
 use App\Traits\HasUuid;
+use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -104,6 +105,9 @@ class Employee extends AppModel
     /**
      * @var string[]
      */
+    /** Only the ID card carries it: never sent with the record. */
+    protected $hidden = ['card_token'];
+
     protected $casts = [
         'marital_status' => 'string',
         'specializations' => 'array',
@@ -121,6 +125,16 @@ class Employee extends AppModel
     public function terminationReason(): BelongsTo
     {
         return $this->belongsTo(TerminationReason::class);
+    }
+
+    protected static function booted(): void
+    {
+        parent::booted();
+
+        // The code behind the staff ID card's QR (scan/{token}): never the record's uuid, which every screen shows.
+        static::creating(function (self $employee) {
+            $employee->card_token ??= (string) Str::uuid();
+        });
     }
 
     /**

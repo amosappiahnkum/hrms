@@ -27,7 +27,6 @@ use Illuminate\Support\Facades\Log;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Laravel\Fortify\Actions\EnsureLoginIsNotThrottled;
 use Laravel\Fortify\Actions\PrepareAuthenticatedSession;
-use Throwable;
 use function response;
 
 class AuthController extends Controller
@@ -109,100 +108,6 @@ class AuthController extends Controller
         auth()->user()->tokens()->delete();
 
         return response()->json(['message' => 'All tokens revoked successfully']);
-    }
-
-    public function qrCodeScan($token)
-    {
-        try {
-            $student = Employee::where('uuid', $token)->firstOrFail();
-
-            // Names are user-editable, so escape them before putting them into HTML.
-            $name = e(trim(implode(' ', array_filter([
-                $student->title, $student->first_name, $student->middle_name, $student->last_name,
-            ]))));
-
-            return response()->make("
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Student Verification</title>
-                <meta name='viewport' content='width=device-width, initial-scale=1'>
-                <style>
-                    body {
-                        font-family: Arial, sans-serif;
-                        background-color: #f4f6f9;
-                        display: flex;
-                        justify-content: center;
-                        align-items: center;
-                        height: 100vh;
-                        margin: 0;
-                    }
-                    .card {
-                        background: white;
-                        padding: 40px;
-                        border-radius: 8px;
-                        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-                        text-align: center;
-                    }
-                    .success {
-                        color: #2e7d32;
-                        font-size: 24px;
-                        font-weight: bold;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class='card'>
-                    <div class='success'>
-                        Welcome {$name}
-                    </div>
-                </div>
-            </body>
-            </html>
-        ", 200);
-
-        } catch (Throwable $e) {
-
-            return response()->make("
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Verification Failed</title>
-                <meta name='viewport' content='width=device-width, initial-scale=1'>
-                <style>
-                    body {
-                        font-family: Arial, sans-serif;
-                        background-color: #f4f6f9;
-                        display: flex;
-                        justify-content: center;
-                        align-items: center;
-                        height: 100vh;
-                        margin: 0;
-                    }
-                    .card {
-                        background: white;
-                        padding: 40px;
-                        border-radius: 8px;
-                        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-                        text-align: center;
-                    }
-                    .error {
-                        color: #c62828;
-                        font-size: 22px;
-                        font-weight: bold;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class='card'>
-                    <div class='error'>
-                        Verification Failed
-                    </div>
-                </div>
-            </body>
-            </html>
-        ", 404);
-        }
     }
 
     public function changePassword(ChangePasswordRequest $request): Application|Response|JsonResponse|\Illuminate\Contracts\Foundation\Application|ResponseFactory

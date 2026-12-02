@@ -48,6 +48,10 @@ Route::middleware('feature:employees.enabled')->group(function () {
     Route::middleware('permission:delete-employee')
         ->post('employees/{uuid}/restore', [EmployeeController::class, 'restore']);
 
+    // The ID card list with each card's code: super admins and anyone given export-id-cards (no role).
+    Route::middleware('permission:export-id-cards')
+        ->get('employees/id-cards', \App\Http\Controllers\StaffIdCardExportController::class);
+
     // index also serves ?export=1, which index() checks against export-employee.
     Route::apiResource('/employees', EmployeeController::class)
         ->only(['index', 'store', 'destroy'])

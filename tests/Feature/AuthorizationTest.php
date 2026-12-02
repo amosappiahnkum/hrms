@@ -377,7 +377,8 @@ class AuthorizationTest extends TestCase
         $employee = $this->userWithRole('staff')->employee;
         $employee->update(['first_name' => '<script>alert(1)</script>']);
 
-        $this->get("/api/scan/{$employee->uuid}")
+        // By the card code, not the record's uuid (StaffCardScanController).
+        $this->get("/api/scan/{$employee->fresh()->card_token}")
             ->assertOk()
             ->assertDontSee('<script>alert(1)</script>', false)
             ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false);
