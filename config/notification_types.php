@@ -195,6 +195,18 @@ return [
                 'default_email'  => true,
                 'default_in_app' => true,
             ],
+            'timesheet_reminder' => [
+                'label'          => 'Timesheet reminder',
+                'description'    => 'Before your timesheet closes, while it hasn\'t been sent.',
+                'default_email'  => true,
+                'default_in_app' => true,
+            ],
+            'timesheets_outstanding' => [
+                'label'          => 'Timesheets not sent',
+                'description'    => 'The day after a period\'s timesheets close: who hasn\'t sent theirs (timekeepers and HR).',
+                'default_email'  => true,
+                'default_in_app' => true,
+            ],
         ],
     ],
 ];

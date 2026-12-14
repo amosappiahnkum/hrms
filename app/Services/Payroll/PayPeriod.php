@@ -41,6 +41,48 @@ final class PayPeriod
         return new self($year, $month, $first->copy()->subMonthNoOverflow()->day($startDay), $first->copy()->day($startDay - 1));
     }
 
+    /** Days after a period ends that its timesheets stay open to employees (setting `payroll.timesheet_grace_days`). */
+    public static function graceDays(): int
+    {
+        return max(0, min(31, (int) setting('payroll.timesheet_grace_days', 5)));
+    }
+
+    /** The last day employees can fill in and send this period's timesheets. */
+    public function closesOn(): Carbon
+    {
+        return $this->end->copy()->addDays(self::graceDays());
+    }
+
+    /** Employees can work on this period's timesheets: it has started and hasn't closed. */
+    public function isOpenOn(Carbon $date): bool
+    {
+        $date = $date->copy()->startOfDay();
+
+        return $date->gte($this->start) && $date->lte($this->closesOn());
+    }
+
+    /**
+     * The periods open on a date, oldest first: the one it falls in and, during the grace days after a period
+     * ends, the one before.
+     *
+     * @return self[]
+     */
+    public static function openOn(Carbon $date): array
+    {
+        $current = self::containing($date->copy()->startOfDay());
+        $previous = $current->previous();
+
+        return array_values(array_filter([$previous, $current], fn (self $p) => $p->isOpenOn($date)));
+    }
+
+    /** The period before this one. */
+    public function previous(): self
+    {
+        $first = Carbon::create($this->year, $this->month, 1)->subMonthNoOverflow();
+
+        return self::forMonth($first->year, $first->month);
+    }
+
     /** A run's period as it was created (the start day may have changed since). */
     public static function ofRun(\App\Models\Payroll\PayRun $run): self
     {

@@ -54,6 +54,8 @@ class PayrollSettingsController extends Controller
         'payroll.time_source'                 => ['required', 'in:manual,timesheet'],
         'payroll.timesheet_columns'           => ['present', 'array', 'max:20'],
         'payroll.timesheet_worked_columns'    => ['present', 'array'],
+        'payroll.timesheet_grace_days'        => ['required', 'integer', 'between:0,15'],
+        'payroll.timesheet_reminder_days'     => ['present', 'array', 'max:10'],
         'payroll.freelance_tax'               => ['required', 'in:paye,withholding'],
         'payroll.freelance_timesheet_columns' => ['present', 'array', 'max:20'],
         'payroll.freelance_worked_columns'    => ['present', 'array'],
@@ -92,6 +94,7 @@ class PayrollSettingsController extends Controller
                'freelance_timesheet_columns.*.component' => ['nullable', 'required_if:timesheet_columns.*.feeds,time_input', 'string', 'max:30'],
                'freelance_timesheet_columns.*.requires_offshore' => ['nullable', 'boolean'],
                'freelance_timesheet_columns.*.sheet_column' => ['nullable', 'string', 'max:3', 'regex:/^[A-Za-z]+$/'],
+               'timesheet_reminder_days.*' => ['integer', 'between:0,31', 'distinct'],
                'timesheet_worked_columns.*' => ['string', 'max:30'], 'freelance_worked_columns.*' => ['string', 'max:30']];
         if ($request->has('base_currency')) {
             $request->merge(['base_currency' => \App\Support\Currencies::normalize($request->input('base_currency'))]);

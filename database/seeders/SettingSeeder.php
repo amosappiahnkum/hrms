@@ -140,6 +140,11 @@ class SettingSeeder extends Seeder
             ['key' => 'ot_holiday', 'label' => 'Holiday overtime', 'type' => 'hours', 'feeds' => 'overtime', 'day_kind' => 'holiday'],
         ], 'payroll');
         $service->setDefault('payroll.timesheet_worked_columns', ['normal_hours'], 'payroll');
+        // Days after a period ends that employees can still fill in and send its timesheet (both periods are open
+        // meanwhile); and the days before that deadline they're reminded (0: on the last day). HR and timekeepers
+        // get the list of who hasn't sent theirs the day after.
+        $service->setDefault('payroll.timesheet_grace_days', 5, 'payroll');
+        $service->setDefault('payroll.timesheet_reminder_days', [5, 2, 0], 'payroll');
         // Freelancers (job type "freelance"): taxed as income (paye) or by the flat withholding rate on the statutory
         // rates; their timesheets' columns and the columns that count as a day worked.
         $service->setDefault('payroll.freelance_tax', 'paye', 'payroll');

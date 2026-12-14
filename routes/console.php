@@ -24,3 +24,5 @@ Schedule::command('certifications:send-expiry-reminders')->dailyAt('08:00');
 // After certificate reminders: certificates that lapsed overnight suspend the authorizations they support.
 Schedule::command('competency:check-authorizations')->dailyAt('08:15');
 Schedule::command('training-plan:send-reminders')->dailyAt('08:00');
+// Timesheets closing soon (and, the day after they close, who hasn't sent theirs).
+Schedule::command('timesheets:send-reminders')->dailyAt('08:00');

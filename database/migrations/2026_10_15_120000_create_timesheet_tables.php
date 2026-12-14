@@ -43,6 +43,9 @@ return new class extends Migration
             $table->timestamp('rejected_at')->nullable();
             $table->text('rejection_reason')->nullable();
             $table->timestamp('approved_at')->nullable();
+            // The employee can fill it in and send it until this date when it's later than the period's end plus the
+            // grace days (setting payroll.timesheet_grace_days): set when it's sent back or reopened.
+            $table->date('open_until')->nullable();
             // Per column: hours summed or days ticked; plus days worked and leave days.
             $table->json('totals')->nullable();
             $table->text('notes')->nullable();

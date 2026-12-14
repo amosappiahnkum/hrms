@@ -705,10 +705,7 @@ class EmployeeController extends Controller
                 'label'    => 'Professional Summary',
                 'complete' => filled($employee->bio),
             ],
-            'dependants' => [
-                'label'    => 'Dependants',
-                'complete' => $employee->dependants()->exists(),
-            ],
+            // Dependants are left out on purpose: not every employee has any.
             'next_of_kin' => [
                 'label'    => 'Next of Kin',
                 'complete' => $kin !== null && filled($kin->name),

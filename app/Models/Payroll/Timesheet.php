@@ -25,7 +25,7 @@ class Timesheet extends AppModel implements ApprovalSubject
     protected $fillable = [
         'employee_id', 'year', 'month', 'period_start', 'period_end', 'template', 'scope', 'client_id', 'work_order_id',
         'task_description', 'client_rep_name', 'client_signed_on', 'client_signoff_path', 'status', 'submitted_at',
-        'rejected_at', 'rejection_reason', 'approved_at', 'totals', 'notes', 'created_by',
+        'rejected_at', 'rejection_reason', 'approved_at', 'open_until', 'totals', 'notes', 'created_by',
     ];
 
     public const STAFF = 'staff';
@@ -33,7 +33,7 @@ class Timesheet extends AppModel implements ApprovalSubject
 
     protected $casts = [
         'period_start' => 'date', 'period_end' => 'date', 'submitted_at' => 'datetime', 'rejected_at' => 'datetime',
-        'approved_at' => 'datetime', 'totals' => 'array', 'client_signed_on' => 'date',
+        'approved_at' => 'datetime', 'open_until' => 'date', 'totals' => 'array', 'client_signed_on' => 'date',
     ];
 
     public function employee(): BelongsTo
@@ -70,6 +70,25 @@ class Timesheet extends AppModel implements ApprovalSubject
     public function isEditable(): bool
     {
         return in_array($this->status, [self::DRAFT, self::REJECTED], true);
+    }
+
+    /**
+     * The last day the employee can fill it in and send it: the period's end plus the grace days, or later when it
+     * was sent back or reopened (`open_until`). After it, only timekeepers and HR can.
+     */
+    public function closesOn(): Carbon
+    {
+        $closes = \App\Services\Payroll\PayPeriod::ofSheet($this)->closesOn();
+
+        return $this->open_until && $this->open_until->gt($closes) ? $this->open_until->copy()->startOfDay() : $closes;
+    }
+
+    /** From the period's first day until it closes, the employee can work on it themselves. */
+    public function isOpenToEmployee(?Carbon $today = null): bool
+    {
+        $today = ($today ?? now())->copy()->startOfDay();
+
+        return $today->gte($this->period_start->copy()->startOfDay()) && $today->lte($this->closesOn());
     }
 
     public function label(): string

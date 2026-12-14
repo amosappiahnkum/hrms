@@ -31,6 +31,8 @@
         "payroll.payslip_account_number": "full",
         "payroll.time_source": "timesheet",
         "payroll.timesheet_worked_columns": ["normal_hours"],
+        "payroll.timesheet_grace_days": 5,
+        "payroll.timesheet_reminder_days": [5, 2, 0],
         "payroll.freelance_tax": "paye",
         "payroll.freelance_worked_columns": ["working_day"],
         "payroll.freelance_timesheet_columns": [

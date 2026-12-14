@@ -478,6 +478,39 @@ class TimesheetService
         });
     }
 
+    /**
+     * The employee works on their own sheet only while its period is open: from its first day until the grace
+     * days after its end (or later, when it was sent back or reopened). After that, timekeepers and HR can.
+     */
+    public function assertOpenToEmployee(Timesheet $sheet): void
+    {
+        $today = today();
+        $label = PayPeriod::ofSheet($sheet)->label();
+        if ($today->lt($sheet->period_start)) {
+            throw new UserFacingException("The {$label} timesheet opens on {$sheet->period_start->format('j M Y')}.");
+        }
+        if (!$sheet->isOpenToEmployee($today)) {
+            throw new UserFacingException(self::closedMessage($label, $sheet->closesOn()));
+        }
+    }
+
+    /** A period the employee can't start a sheet for (it hasn't started, or it has closed). */
+    public function assertPeriodOpen(PayPeriod $period): void
+    {
+        $today = today();
+        if ($today->lt($period->start)) {
+            throw new UserFacingException("The {$period->label()} timesheet opens on {$period->start->format('j M Y')}.");
+        }
+        if (!$period->isOpenOn($today)) {
+            throw new UserFacingException(self::closedMessage($period->label(), $period->closesOn()));
+        }
+    }
+
+    private static function closedMessage(string $label, Carbon $closed): string
+    {
+        return "The {$label} timesheet closed on {$closed->format('j M Y')}. Ask your timekeeper or HR to fill it in or reopen it.";
+    }
+
     private function assertEditable(Timesheet $sheet): void
     {
         if (!$sheet->isEditable()) {
@@ -840,6 +873,8 @@ class TimesheetService
                 'status'           => Timesheet::REJECTED,
                 'rejected_at'      => now(),
                 'rejection_reason' => $approval->decisions()->where('decision', 'rejected')->latest('id')->value('comment'),
+                // Sent back late: the employee still gets the grace days to correct it.
+                'open_until'       => today()->addDays(PayPeriod::graceDays())->toDateString(),
             ]);
         }
         $sheet->employee?->userAccount?->notify(new \App\Notifications\ApprovalDecidedNotification($approval, '/self-service/timesheet'));
@@ -888,7 +923,11 @@ class TimesheetService
             if ($sheet->status === Timesheet::APPROVED) {
                 $this->unapply($sheet);
             }
-            $sheet->update(['status' => Timesheet::DRAFT, 'approved_at' => null, 'submitted_at' => null]);
+            $sheet->update([
+                'status' => Timesheet::DRAFT, 'approved_at' => null, 'submitted_at' => null,
+                // The employee gets the grace days to correct it, even after the period has closed.
+                'open_until' => today()->addDays(PayPeriod::graceDays())->toDateString(),
+            ]);
 
             return $sheet->fresh();
         });

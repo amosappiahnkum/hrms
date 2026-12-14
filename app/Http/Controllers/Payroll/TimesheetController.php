@@ -27,11 +27,18 @@ class TimesheetController extends Controller
     {
     }
 
-    /** The signed-in employee's sheet for a pay month (made the first time it's opened). */
+    /**
+     * The signed-in employee's sheet for a pay month (made the first time it's opened, while its period is open:
+     * a closed or future month they have no sheet for isn't made).
+     */
     public function mine(Request $request): JsonResponse
     {
         [$year, $month] = $this->period($request);
-        $sheet = $this->timesheets->open($this->me($request), $year, $month, $request->user());
+        $me = $this->me($request);
+        if (!Timesheet::where(['employee_id' => $me->id, 'year' => $year, 'month' => $month, 'scope' => Timesheet::STAFF])->exists()) {
+            $this->timesheets->assertPeriodOpen(PayPeriod::forMonth($year, $month));
+        }
+        $sheet = $this->timesheets->open($me, $year, $month, $request->user());
 
         return ApiResponse::success($this->detail($sheet, $request->user()));
     }
@@ -46,6 +53,8 @@ class TimesheetController extends Controller
             'year'         => $year,
             'month'        => $month,
             'is_freelance' => $me->job_type === 'freelance',
+            // The months the employee can fill in now: this one, and during its grace days the one before.
+            'open_periods' => $this->openPeriods($me),
             'timesheets'   => Timesheet::where(['employee_id' => $me->id, 'year' => $year, 'month' => $month])->with(['client', 'workOrder.client'])
                 ->orderBy('template')->orderBy('id')->get()->map(fn ($t) => self::summary($t))->values(),
             'clients'      => \App\Models\Payroll\Client::where('active', true)->orderBy('name')->get(['uuid', 'name']),
@@ -59,13 +68,15 @@ class TimesheetController extends Controller
     {
         $me = $this->me($request);
         abort_unless($me->job_type === 'freelance', 422, 'Freelance timesheets are for freelancers.');
+        [$year, $month] = $this->period($request);
+        $this->timesheets->assertPeriodOpen(PayPeriod::forMonth($year, $month));
 
         return $this->openFreelance($request, $me);
     }
 
     public function detailsMine(Request $request, Timesheet $timesheet): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
 
         return $this->details($request, $timesheet);
     }
@@ -123,28 +134,28 @@ class TimesheetController extends Controller
 
     public function saveMine(Request $request, Timesheet $timesheet): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
 
         return $this->save($request, $timesheet);
     }
 
     public function saveDayMine(Request $request, Timesheet $timesheet, string $date): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
 
         return $this->saveDay($request, $timesheet, $date);
     }
 
     public function fillMine(Request $request, Timesheet $timesheet): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
 
         return $this->fill($request, $timesheet);
     }
 
     public function submitMine(Request $request, Timesheet $timesheet): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
 
         return $this->submit($request, $timesheet);
     }
@@ -187,7 +198,11 @@ class TimesheetController extends Controller
         })->filter(fn ($r) => !($data['status'] ?? null) || ($r['timesheet']['status'] ?? 'none') === $data['status'])->values();
 
         return ApiResponse::success([
-            'period'  => ['label' => $period->label(), 'start' => $period->start->toDateString(), 'end' => $period->end->toDateString()],
+            'period'  => [
+                'label' => $period->label(), 'start' => $period->start->toDateString(), 'end' => $period->end->toDateString(),
+                // When employees stop being able to fill in their own sheets for it.
+                'closes_on' => $period->closesOn()->toDateString(),
+            ],
             'rows'    => $rows,
             'summary' => collect(['none', Timesheet::DRAFT, Timesheet::SUBMITTED, Timesheet::APPROVED, Timesheet::REJECTED])
                 ->mapWithKeys(fn ($s) => [$s => $employees->filter(fn ($e) => ($sheets->get($e->id)?->status ?? 'none') === $s)->count()]),
@@ -278,7 +293,7 @@ class TimesheetController extends Controller
     /** The employee takes their own sheet back to correct it, while it's waiting for approval. */
     public function withdrawMine(Request $request, Timesheet $timesheet): JsonResponse
     {
-        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->ownOpen($request, $timesheet);
         $sheet = $this->timesheets->withdraw($timesheet);
 
         return ApiResponse::success($this->detail($sheet, $request->user()), 'Timesheet taken back. Correct it and send it again.');
@@ -318,13 +333,19 @@ class TimesheetController extends Controller
 
     private function detail(Timesheet $sheet, User $user): array
     {
+        $own = $sheet->employee_id === $user->employee_id;
+        $open = $sheet->isOpenToEmployee();
+
         return $this->timesheets->present($sheet) + [
+            // The last day the employee can fill it in and send it (timekeepers and HR can after).
+            'closes_on' => $sheet->closesOn()->toDateString(),
+            'open_to_employee' => $open,
             'sites' => WorkSite::where('active', true)->orderBy('code')->get()->map(fn ($s) => TimesheetService::site($s))->values(),
             'can'   => [
-                'edit'   => $sheet->isEditable() && ($sheet->employee_id === $user->employee_id || $user->can('manage-timesheets')),
+                'edit'   => $sheet->isEditable() && (($own && $open) || $user->can('manage-timesheets')),
                 'reopen' => !$sheet->isEditable() && $user->can('manage-timesheets'),
                 // The employee, while it's waiting: take it back to correct it.
-                'withdraw' => $sheet->employee_id === $user->employee_id && $sheet->status === Timesheet::SUBMITTED && (bool) $sheet->approval?->isPending(),
+                'withdraw' => $own && $open && $sheet->status === Timesheet::SUBMITTED && (bool) $sheet->approval?->isPending(),
                 // An approver whose turn it is: approve or reject it here, having read it.
                 'decide' => $sheet->approval !== null && app(\App\Services\Payroll\ApprovalWorkflowService::class)->canDecide($sheet->approval, $user),
             ],
@@ -356,6 +377,37 @@ class TimesheetController extends Controller
         $current = PayPeriod::containing(now()->startOfDay());
 
         return [$current->year, $current->month];
+    }
+
+    /** The employee's own sheet, while it's open to them. */
+    private function ownOpen(Request $request, Timesheet $timesheet): void
+    {
+        abort_unless($timesheet->employee_id === $this->me($request)->id, 404);
+        $this->timesheets->assertOpenToEmployee($timesheet);
+    }
+
+    /**
+     * The periods the employee can fill in today, oldest first, with when each closes and their sheet's status
+     * (the staff sheet's; for a freelancer, the least advanced of theirs).
+     */
+    private function openPeriods(Employee $employee): array
+    {
+        $order = [Timesheet::REJECTED => 1, Timesheet::DRAFT => 2, Timesheet::SUBMITTED => 3, Timesheet::APPROVED => 4];
+
+        return collect(PayPeriod::openOn(today()))->map(function (PayPeriod $p) use ($employee, $order) {
+            $sheets = Timesheet::where(['employee_id' => $employee->id, 'year' => $p->year, 'month' => $p->month])->get();
+            $sheet = $sheets->firstWhere('template', Timesheet::STAFF) ?? $sheets->sortBy(fn ($t) => $order[$t->status] ?? 0)->first();
+            $closes = $sheet?->closesOn() ?? $p->closesOn();
+
+            return [
+                'year' => $p->year, 'month' => $p->month, 'label' => $p->label(),
+                'start' => $p->start->toDateString(), 'end' => $p->end->toDateString(),
+                'closes_on' => $closes->toDateString(),
+                // Past its end: in its grace days.
+                'in_grace' => today()->gt($p->end),
+                'status' => $sheet?->status,
+            ];
+        })->values()->all();
     }
 
     private function me(Request $request): Employee
